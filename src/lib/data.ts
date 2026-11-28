@@ -5,6 +5,8 @@ import { connection } from "next/server";
 
 import { pickDailyQuestions, koreaDateKey } from "@/lib/daily";
 import { isSupabaseConfigured } from "@/lib/env";
+import { loadNewsDigest } from "@/lib/news/load";
+import type { NewsItem } from "@/lib/news/types";
 import {
   emptyParticipation,
   parseActionResult,
@@ -38,6 +40,7 @@ export type HomeData = {
   questions: Question[];
   today: Question[];
   votedIds: string[];
+  news: NewsItem[];
 };
 
 export type QuestionData =
@@ -85,6 +88,7 @@ export async function loadHome(): Promise<HomeData> {
   const dateKey = koreaDateKey(new Date());
   if (!isSupabaseConfigured()) {
     const questions = getSeedQuestions();
+    const news = await loadNewsDigest();
     return {
       mode: "demo",
       error: null,
@@ -92,11 +96,16 @@ export async function loadHome(): Promise<HomeData> {
       questions,
       today: pickDailyQuestions(questions, dateKey),
       votedIds: [],
+      news,
     };
   }
 
   try {
-    const [questions, votedIds] = await Promise.all([loadLiveQuestions(), loadVotedIds()]);
+    const [questions, votedIds, news] = await Promise.all([
+      loadLiveQuestions(),
+      loadVotedIds(),
+      loadNewsDigest(),
+    ]);
     return {
       mode: "live",
       error: null,
@@ -104,6 +113,7 @@ export async function loadHome(): Promise<HomeData> {
       questions,
       today: pickDailyQuestions(questions, dateKey),
       votedIds,
+      news,
     };
   } catch {
     return {
@@ -113,6 +123,7 @@ export async function loadHome(): Promise<HomeData> {
       questions: [],
       today: [],
       votedIds: [],
+      news: [],
     };
   }
 }

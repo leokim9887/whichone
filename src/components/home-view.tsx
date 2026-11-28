@@ -2,6 +2,7 @@
 
 import { ContentPolicyNotice } from "@/components/content-policy-notice";
 import { HomeBrowser } from "@/components/home-browser";
+import { NewsDigest } from "@/components/news-digest";
 import { SuggestCta } from "@/components/suggest-cta";
 import { TodayCarousel } from "@/components/today-carousel";
 import { categoryLabel, type CategoryFilter } from "@/lib/categories";
@@ -78,6 +79,12 @@ export function HomeView({
                   : formatParticipantCount(question.participantCount),
             }))}
           />
+        </div>
+      ) : null}
+
+      {data.news.length > 0 ? (
+        <div className="rise-in" style={{ animationDelay: "140ms" }}>
+          <NewsDigest items={data.news} dateLabel={formatKoreanDate(data.dateKey)} />
         </div>
       ) : null}
 
