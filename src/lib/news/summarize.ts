@@ -29,19 +29,7 @@ export function stripHtml(value: string): string {
     .trim();
 }
 
-export function splitTitleAndSource(rawTitle: string): { title: string; sourceName: string | null } {
-  const cleaned = stripHtml(rawTitle);
-  const match = /^(.*)\s[-–—]\s(.+)$/.exec(cleaned);
-  if (!match) {
-    return { title: cleaned, sourceName: null };
-  }
-  return {
-    title: match[1].trim(),
-    sourceName: match[2].trim() || null,
-  };
-}
-
-export function summarizeNewsText(rawDescription: string, title: string, maxLength = 140): string {
+export function summarizeNewsText(rawDescription: string, title: string, maxLength = 150): string {
   const plain = stripHtml(rawDescription);
   const normalizedTitle = stripHtml(title);
   let text = plain;
@@ -50,9 +38,8 @@ export function summarizeNewsText(rawDescription: string, title: string, maxLeng
     text = text.slice(normalizedTitle.length).trim();
   }
 
-  // Google News cluster descriptions often concatenate many headlines.
-  if (!text || text.length < 18 || looksLikeHeadlineList(text, normalizedTitle)) {
-    return `${normalizedTitle}에 대한 최신 보도입니다. 의견이 갈릴 수 있는 내용이니 원문에서 확인해 보세요.`.slice(
+  if (!text || text.length < 12) {
+    return `${normalizedTitle}에 대한 최신 기사입니다. 의견이 갈릴 수 있는 주제니 원문을 보고 토론해 보세요.`.slice(
       0,
       maxLength,
     );
@@ -67,22 +54,14 @@ export function summarizeNewsText(rawDescription: string, title: string, maxLeng
   return `${(boundary > 40 ? clipped.slice(0, boundary) : clipped).trim()}…`;
 }
 
-function looksLikeHeadlineList(text: string, title: string): boolean {
-  if (title && text.includes(title) && text.length > title.length + 40) {
-    return true;
+export function guessSourceName(url: string, fallback = "언론사"): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    if (!host) {
+      return fallback;
+    }
+    return host;
+  } catch {
+    return fallback;
   }
-  const chunks = text.split(/\s{2,}|\s[-–—]\s/).filter(Boolean);
-  return chunks.length >= 4;
-}
-
-export function extractImageFromHtml(raw: string): string | null {
-  const decoded = decodeHtmlEntities(raw);
-  const match =
-    /<img[^>]+src=["']([^"']+)["']/i.exec(decoded) ??
-    /url\(["']?(https?:\/\/[^"')]+)["']?\)/i.exec(decoded);
-  const url = match?.[1]?.trim() ?? null;
-  if (!url || !/^https?:\/\//i.test(url)) {
-    return null;
-  }
-  return url;
 }

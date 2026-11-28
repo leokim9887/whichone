@@ -1,55 +1,33 @@
-import type { NewsCategory } from "@/lib/news/types";
+import { NEWS_CATEGORY_IMAGE, type NewsCategory } from "@/lib/news/types";
 
-const LOCALE = "hl=ko&gl=KR&ceid=KR:ko";
-
-export type NewsFeed = {
+export type NewsQuery = {
   category: NewsCategory;
-  url: string;
-  imageFallback: string;
+  query: string;
   take: number;
+  imageFallback: string;
 };
 
-export const NEWS_FEEDS: NewsFeed[] = [
-  {
-    category: "affairs",
-    url: `https://news.google.com/rss/headlines/section/topic/NATION?${LOCALE}`,
-    imageFallback: "/categories/values.jpg",
-    take: 3,
-  },
-  {
-    category: "economy",
-    url: `https://news.google.com/rss/headlines/section/topic/BUSINESS?${LOCALE}`,
-    imageFallback: "/categories/money.jpg",
-    take: 3,
-  },
-  {
-    category: "sports",
-    url: `https://news.google.com/rss/headlines/section/topic/SPORTS?${LOCALE}`,
-    imageFallback: "/categories/sports.jpg",
-    take: 2,
-  },
-  {
-    category: "daily",
-    url: `https://news.google.com/rss/headlines/section/topic/HEALTH?${LOCALE}`,
-    imageFallback: "/categories/daily.jpg",
-    take: 2,
-  },
+export const NEWS_QUERIES: NewsQuery[] = [
+  { category: "affairs", query: "시사 논란", take: 4, imageFallback: NEWS_CATEGORY_IMAGE.affairs },
+  { category: "economy", query: "경제 정책", take: 4, imageFallback: NEWS_CATEGORY_IMAGE.economy },
+  { category: "sports", query: "스포츠 논란", take: 3, imageFallback: NEWS_CATEGORY_IMAGE.sports },
+  { category: "daily", query: "사회 생활", take: 3, imageFallback: NEWS_CATEGORY_IMAGE.daily },
   {
     category: "entertainment",
-    url: `https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?${LOCALE}`,
-    imageFallback: "/categories/love-hands.jpg",
-    take: 2,
-  },
-  {
-    category: "affairs",
-    url: `https://news.google.com/rss/search?q=${encodeURIComponent("논란 when:1d")}&${LOCALE}`,
-    imageFallback: "/categories/values.jpg",
-    take: 2,
-  },
-  {
-    category: "economy",
-    url: `https://news.google.com/rss/search?q=${encodeURIComponent("경제 찬반 when:1d")}&${LOCALE}`,
-    imageFallback: "/categories/money.jpg",
-    take: 1,
+    query: "연예 이슈",
+    take: 3,
+    imageFallback: NEWS_CATEGORY_IMAGE.entertainment,
   },
 ];
+
+export function isNaverNewsConfigured(): boolean {
+  return Boolean(process.env.NAVER_CLIENT_ID?.trim() && process.env.NAVER_CLIENT_SECRET?.trim());
+}
+
+export function isGNewsConfigured(): boolean {
+  return Boolean(process.env.GNEWS_API_KEY?.trim());
+}
+
+export function isNewsApiConfigured(): boolean {
+  return isNaverNewsConfigured() || isGNewsConfigured();
+}

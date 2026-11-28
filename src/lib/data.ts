@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { pickDailyQuestions, koreaDateKey } from "@/lib/daily";
 import { isSupabaseConfigured } from "@/lib/env";
 import { loadNewsDigest } from "@/lib/news/load";
-import type { NewsItem } from "@/lib/news/types";
+import type { NewsDigestResult, NewsItem } from "@/lib/news/types";
 import {
   emptyParticipation,
   parseActionResult,
@@ -41,6 +41,9 @@ export type HomeData = {
   today: Question[];
   votedIds: string[];
   news: NewsItem[];
+  newsToday: NewsItem[];
+  newsSource: NewsDigestResult["source"];
+  newsConfigured: boolean;
 };
 
 export type QuestionData =
@@ -96,7 +99,10 @@ export async function loadHome(): Promise<HomeData> {
       questions,
       today: pickDailyQuestions(questions, dateKey),
       votedIds: [],
-      news,
+      news: news.items,
+      newsToday: news.today,
+      newsSource: news.source,
+      newsConfigured: news.configured,
     };
   }
 
@@ -113,7 +119,10 @@ export async function loadHome(): Promise<HomeData> {
       questions,
       today: pickDailyQuestions(questions, dateKey),
       votedIds,
-      news,
+      news: news.items,
+      newsToday: news.today,
+      newsSource: news.source,
+      newsConfigured: news.configured,
     };
   } catch {
     return {
@@ -124,6 +133,9 @@ export async function loadHome(): Promise<HomeData> {
       today: [],
       votedIds: [],
       news: [],
+      newsToday: [],
+      newsSource: "sample",
+      newsConfigured: false,
     };
   }
 }

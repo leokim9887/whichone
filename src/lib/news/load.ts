@@ -1,55 +1,202 @@
 import "server-only";
 
-import { parseRssItems, toNewsItem } from "@/lib/news/parse-rss";
-import { NEWS_FEEDS } from "@/lib/news/sources";
-import type { NewsItem } from "@/lib/news/types";
+import { newsIdFromUrl } from "@/lib/news/id";
+import { getSampleNews } from "@/lib/news/sample";
+import {
+  isNaverNewsConfigured,
+  isNewsApiConfigured,
+  NEWS_QUERIES,
+  type NewsQuery,
+} from "@/lib/news/sources";
+import { guessSourceName, stripHtml, summarizeNewsText } from "@/lib/news/summarize";
+import type { NewsDigestResult, NewsItem } from "@/lib/news/types";
 
-const REVALIDATE_SECONDS = 1800;
+const REVALIDATE_SECONDS = 3600;
 const FETCH_TIMEOUT_MS = 8000;
 
-export async function loadNewsDigest(): Promise<NewsItem[]> {
+export async function loadNewsDigest(): Promise<NewsDigestResult> {
+  if (!isNewsApiConfigured()) {
+    const samples = getSampleNews();
+    return {
+      items: samples,
+      today: pickTodayNews(samples),
+      source: "sample",
+      configured: false,
+    };
+  }
+
   try {
-    const batches = await Promise.all(NEWS_FEEDS.map((feed) => loadFeed(feed)));
-    const merged = dedupeByTitle(batches.flat());
-    return merged
+    const batches = await Promise.all(
+      NEWS_QUERIES.map((query) => (isNaverNewsConfigured() ? loadNaverQuery(query) : loadGNewsQuery(query))),
+    );
+    const items = dedupeByTitle(batches.flat())
       .sort((left, right) => {
         const leftTime = left.publishedAt ? Date.parse(left.publishedAt) : 0;
         const rightTime = right.publishedAt ? Date.parse(right.publishedAt) : 0;
         return rightTime - leftTime;
       })
-      .slice(0, 14);
+      .slice(0, 20);
+
+    if (items.length === 0) {
+      const samples = getSampleNews();
+      return {
+        items: samples,
+        today: pickTodayNews(samples),
+        source: "sample",
+        configured: true,
+      };
+    }
+
+    return {
+      items,
+      today: pickTodayNews(items),
+      source: "api",
+      configured: true,
+    };
   } catch {
-    return [];
+    const samples = getSampleNews();
+    return {
+      items: samples,
+      today: pickTodayNews(samples),
+      source: "sample",
+      configured: isNewsApiConfigured(),
+    };
   }
 }
 
-async function loadFeed(feed: (typeof NEWS_FEEDS)[number]): Promise<NewsItem[]> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const response = await fetch(feed.url, {
-        signal: controller.signal,
-        next: { revalidate: REVALIDATE_SECONDS },
-        headers: {
-          Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
-          "User-Agent": "WhicHOneNewsBot/1.0 (+https://whichone.app)",
-        },
-      });
-      if (!response.ok) {
-        return [];
-      }
-      const xml = await response.text();
-      return parseRssItems(xml)
-        .slice(0, feed.take + 2)
-        .map((item, index) => toNewsItem(item, feed.category, feed.imageFallback, index))
-        .filter((item): item is NewsItem => Boolean(item))
-        .slice(0, feed.take);
-    } finally {
-      clearTimeout(timer);
+export async function loadNewsById(id: string): Promise<NewsItem | null> {
+  const digest = await loadNewsDigest();
+  return digest.items.find((item) => item.id === id) ?? null;
+}
+
+function pickTodayNews(items: NewsItem[]): NewsItem[] {
+  const picked: NewsItem[] = [];
+  const used = new Set<string>();
+  for (const query of NEWS_QUERIES) {
+    const match = items.find((item) => item.category === query.category && !used.has(item.id));
+    if (match) {
+      used.add(match.id);
+      picked.push(match);
     }
-  } catch {
+  }
+  return picked.slice(0, 5);
+}
+
+async function loadNaverQuery(query: NewsQuery): Promise<NewsItem[]> {
+  const clientId = process.env.NAVER_CLIENT_ID?.trim();
+  const clientSecret = process.env.NAVER_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
     return [];
+  }
+
+  const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query.query)}&display=${query.take + 2}&sort=date`;
+  const payload = await fetchJson<{
+    items?: Array<{
+      title?: string;
+      originallink?: string;
+      link?: string;
+      description?: string;
+      pubDate?: string;
+    }>;
+  }>(url, {
+    "X-Naver-Client-Id": clientId,
+    "X-Naver-Client-Secret": clientSecret,
+  });
+  if (!payload?.items) {
+    return [];
+  }
+
+  const items: NewsItem[] = [];
+  for (const item of payload.items) {
+    const sourceUrl = (item.originallink || item.link || "").trim();
+    const title = stripHtml(item.title ?? "");
+    if (!sourceUrl || !title) {
+      continue;
+    }
+    items.push({
+      id: newsIdFromUrl(sourceUrl),
+      category: query.category,
+      title,
+      summary: summarizeNewsText(item.description ?? "", title),
+      sourceName: guessSourceName(sourceUrl, "네이버 뉴스"),
+      sourceUrl,
+      imageUrl: null,
+      imageFallback: query.imageFallback,
+      publishedAt: item.pubDate ? new Date(item.pubDate).toISOString() : null,
+    });
+    if (items.length >= query.take) {
+      break;
+    }
+  }
+  return items;
+}
+
+async function loadGNewsQuery(query: NewsQuery): Promise<NewsItem[]> {
+  const apiKey = process.env.GNEWS_API_KEY?.trim();
+  if (!apiKey) {
+    return [];
+  }
+  const url = `https://gnews.io/api/v4/search?q=${encodeURIComponent(query.query)}&lang=ko&country=kr&max=${query.take + 1}&apikey=${apiKey}`;
+  const payload = await fetchJson<{
+    articles?: Array<{
+      title?: string;
+      description?: string;
+      content?: string;
+      url?: string;
+      image?: string;
+      publishedAt?: string;
+      source?: { name?: string };
+    }>;
+  }>(url);
+  if (!payload?.articles) {
+    return [];
+  }
+
+  const items: NewsItem[] = [];
+  for (const article of payload.articles) {
+    const sourceUrl = (article.url ?? "").trim();
+    const title = stripHtml(article.title ?? "");
+    if (!sourceUrl || !title) {
+      continue;
+    }
+    items.push({
+      id: newsIdFromUrl(sourceUrl),
+      category: query.category,
+      title,
+      summary: summarizeNewsText(article.description || article.content || "", title),
+      sourceName: article.source?.name?.trim() || guessSourceName(sourceUrl),
+      sourceUrl,
+      imageUrl: article.image?.startsWith("http") ? article.image : null,
+      imageFallback: query.imageFallback,
+      publishedAt: article.publishedAt ?? null,
+    });
+    if (items.length >= query.take) {
+      break;
+    }
+  }
+  return items;
+}
+
+async function fetchJson<T>(url: string, headers: Record<string, string> = {}): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      next: { revalidate: REVALIDATE_SECONDS },
+      headers: {
+        Accept: "application/json",
+        ...headers,
+      },
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

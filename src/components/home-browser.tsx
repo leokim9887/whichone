@@ -93,10 +93,11 @@ export function HomeBrowser({
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-l-4 border-accent pl-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">주제별 질문</h2>
-          <p className="mt-1 text-sm text-muted">주제를 고르면 그 안의 질문이 열립니다.</p>
+          <p className="text-xs font-semibold tracking-wide text-accent">QUESTION ROOM</p>
+          <h2 className="mt-1 text-xl font-bold tracking-tight">주제별 질문</h2>
+          <p className="mt-1 text-sm text-muted">커뮤니티 질문을 주제별로 고르면 그 안의 질문이 열립니다.</p>
         </div>
         <form
           className="flex w-full gap-2 sm:max-w-sm"

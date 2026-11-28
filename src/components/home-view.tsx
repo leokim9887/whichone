@@ -2,13 +2,14 @@
 
 import { ContentPolicyNotice } from "@/components/content-policy-notice";
 import { HomeBrowser } from "@/components/home-browser";
-import { NewsDigest } from "@/components/news-digest";
+import { NewsBrowser } from "@/components/news-browser";
+import { SpotlightCarousel } from "@/components/spotlight-carousel";
 import { SuggestCta } from "@/components/suggest-cta";
-import { TodayCarousel } from "@/components/today-carousel";
 import { categoryLabel, type CategoryFilter } from "@/lib/categories";
 import { formatKoreanDate } from "@/lib/daily";
 import { formatParticipantCount } from "@/lib/format";
 import type { HomeData } from "@/lib/data";
+import { NEWS_CATEGORY_LABEL } from "@/lib/news/types";
 
 export function HomeView({
   data,
@@ -19,6 +20,8 @@ export function HomeView({
   category: CategoryFilter;
   query: string;
 }) {
+  const dateLabel = formatKoreanDate(data.dateKey);
+
   return (
     <div className="space-y-8 sm:space-y-11">
       {data.mode === "demo" ? <DemoNotice /> : null}
@@ -38,7 +41,7 @@ export function HomeView({
           <br className="hidden sm:block" /> 어떻게 생각할까?
         </h1>
         <p className="relative mt-3 max-w-xl text-sm leading-7 text-muted sm:mt-4 sm:text-base">
-          가벼운 질문에 내 선택을 남기고, 전체 비율과 다른 사람의 이유를 확인해 보세요.
+          가벼운 질문과 오늘의 뉴스에 내 선택을 남기고, 다른 사람의 이유도 확인해 보세요.
         </p>
       </section>
 
@@ -58,17 +61,18 @@ export function HomeView({
         </div>
       ) : null}
 
-      {!data.error && data.questions.length === 0 ? (
-        <EmptyCopy
-          title="아직 공개된 질문이 없습니다"
-          body="데이터베이스에 시드 질문을 넣거나, 직접 질문을 올려 보세요. 프로필을 설정한 뒤에는 바로 공개됩니다."
-        />
-      ) : null}
-
-      {data.today.length > 0 && !data.error ? (
-        <div className="rise-in" style={{ animationDelay: "120ms" }}>
-          <TodayCarousel
-            dateLabel={formatKoreanDate(data.dateKey)}
+      <section className="rise-in space-y-3" style={{ animationDelay: "120ms" }}>
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">오늘의 픽</h2>
+          <p className="mt-1 text-sm text-muted">왼쪽은 질문, 오른쪽은 뉴스입니다. 각각 골라 참여해 보세요.</p>
+        </div>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <SpotlightCarousel
+            badge="오늘의 질문"
+            dateLabel={dateLabel}
+            ctaLabel="선택하러 가기"
+            emptyLabel="오늘 추천할 질문이 아직 없습니다."
+            tone="accent"
             slides={data.today.map((question) => ({
               id: question.id,
               title: question.title,
@@ -77,15 +81,31 @@ export function HomeView({
                 data.mode === "demo"
                   ? "데모에서는 공유 집계를 보여 주지 않습니다"
                   : formatParticipantCount(question.participantCount),
+              href: `/questions/${question.id}`,
+            }))}
+          />
+          <SpotlightCarousel
+            badge="오늘의 뉴스"
+            dateLabel={dateLabel}
+            ctaLabel="토론하러 가기"
+            emptyLabel="지금 불러온 뉴스가 없습니다. API 키를 확인해 주세요."
+            tone="warm"
+            slides={data.newsToday.map((item) => ({
+              id: item.id,
+              title: item.title,
+              category: NEWS_CATEGORY_LABEL[item.category],
+              countLabel: `출처 ${item.sourceName} · 투표·토론 가능`,
+              href: `/news/${item.id}`,
             }))}
           />
         </div>
-      ) : null}
+      </section>
 
-      {data.news.length > 0 ? (
-        <div className="rise-in" style={{ animationDelay: "140ms" }}>
-          <NewsDigest items={data.news} dateLabel={formatKoreanDate(data.dateKey)} />
-        </div>
+      {!data.error && data.questions.length === 0 ? (
+        <EmptyCopy
+          title="아직 공개된 질문이 없습니다"
+          body="데이터베이스에 시드 질문을 넣거나, 직접 질문을 올려 보세요. 프로필을 설정한 뒤에는 바로 공개됩니다."
+        />
       ) : null}
 
       {!data.error && data.questions.length > 0 ? (
@@ -97,6 +117,12 @@ export function HomeView({
             initialCategory={category}
             initialQuery={query}
           />
+        </div>
+      ) : null}
+
+      {data.news.length > 0 ? (
+        <div id="news-room" className="rise-in scroll-mt-24" style={{ animationDelay: "180ms" }}>
+          <NewsBrowser items={data.news} sampleMode={data.newsSource === "sample"} />
         </div>
       ) : null}
 
