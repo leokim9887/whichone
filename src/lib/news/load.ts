@@ -89,7 +89,8 @@ async function loadNaverQuery(query: NewsQuery): Promise<NewsItem[]> {
     return [];
   }
 
-  const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query.query)}&display=${query.take + 2}&sort=date`;
+  // 2026~ : 검색 API는 개발자센터가 아니라 NAVER API HUB에서 발급/호출
+  const url = `https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(query.query)}&display=${query.take + 2}&sort=date&format=json`;
   const payload = await fetchJson<{
     items?: Array<{
       title?: string;
@@ -99,8 +100,8 @@ async function loadNaverQuery(query: NewsQuery): Promise<NewsItem[]> {
       pubDate?: string;
     }>;
   }>(url, {
-    "X-Naver-Client-Id": clientId,
-    "X-Naver-Client-Secret": clientSecret,
+    "X-NCP-APIGW-API-KEY-ID": clientId,
+    "X-NCP-APIGW-API-KEY": clientSecret,
   });
   if (!payload?.items) {
     return [];
